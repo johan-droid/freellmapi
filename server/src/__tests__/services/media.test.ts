@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { stubPublicDns } from '../helpers/dns.js';
 import { getDb } from '../../db/index.js';
 import { encrypt } from '../../lib/crypto.js';
 import { runImageGeneration, runVideoGeneration, runSpeech } from '../../services/media.js';
@@ -45,6 +46,7 @@ describe('media service', () => {
   });
 
   beforeEach(async () => {
+    stubPublicDns();
     const db = getDb();
     await db.run('DELETE FROM media_models');
     await db.run('DELETE FROM api_keys');

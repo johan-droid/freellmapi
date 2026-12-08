@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { stubPublicDns } from '../helpers/dns.js';
 import type { MockedFunction } from 'vitest';
 import { getDb } from '../../db/index.js';
 import { encrypt } from '../../lib/crypto.js';
@@ -41,6 +42,7 @@ function mockFetch(impl: typeof fetch): MockedFunction<typeof fetch> {
 
 describe('embeddings service', () => {
   beforeEach(async () => {
+    stubPublicDns();
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
     await initTestDb();
   });
