@@ -2,40 +2,43 @@
 
 Date: 2026-12-09
 Repository: `https://github.com/johan-droid/freellmapi`
-Branch: `upstream-sync/20261209` / `main` (`b1616d61eac465fa228458d87819a6a603c2af79`)
+Integration Branch: `upstream-sync/20261209` (HEAD: `18fc4554` before this doc commit)
+`main` / `origin/main`: `3eea3898f507e351a3e7ea8bfc1bb47865c90583`
+`upstream/main`: `2599abcc77b7188c3f2d9b050e54441d1c9a275b` (fetch-only, `no_push`)
 PostgreSQL: `postgres:16-alpine` (`localhost:5433/freellmapi`)
 
-## 1. Exact Repository HEAD and Branch Tested
-- `HEAD`: `b1616d61eac465fa228458d87819a6a603c2af79`
-- `origin/main`: `b1616d61eac465fa228458d87819a6a603c2af79`
-- `upstream/main`: `2599abcc` (fetch-only, `no_push`)
+## 1. Git State Verification
+- `git show-ref --heads --remotes` exited with code 129 because `git show-ref` does not support `--remotes` in this Git build (`git show-ref` without `--remotes` lists all refs with exit 0).
+- `origin` fetch & push: `https://github.com/johan-droid/freellmapi.git`
+- `upstream` fetch: `https://github.com/tashfeenahmed/freellmapi.git`, push: `no_push`
 
-## 2. Project Architecture & Test Framework
-- Async PostgreSQL (`pg` pool, `PgDb`, `$n` placeholders, `information_schema` introspection).
-- Vitest (`--pool=forks --fileParallelism=false`) for `server`, Node test runner (`node --test`) for `scripts/dev-bootstrap.test.mjs` and `.claude/hooks/contributing-check.test.mjs`.
+## 2. Validated Fixes (Zero Unhandled Errors)
+- `3eea3898`: `router-window-headroom.test.ts` (**8/8 passed**, resolved 6 `rate_limit_usage.key_id` NOT NULL errors caused by unawaited `keyId()` / `recordRequests()`); `provider-minute-cap.test.ts` (**8/8 passed**, resolved pool-after-end caused by unawaited `seedRequests()`).
+- `41d1ae8f`: `key-budget.test.ts` (**14/14 passed**, resolved `pg_type_typname_nsp_index` collision caused by unawaited `ledgerMigration.down/up`); `keys-import-models.test.ts` (**6/6 passed**, replaced intentional NXDOMAIN mock with `stubPublicDns()` and fixed `(await customModels()).map(...)`).
+- `8142e90e`: `fusion-chain-decision.test.ts` (**2/2 passed**, awaited `inRequest` and `firstModelId`).
+- `24cbcf07`: `router-task-type.test.ts` (awaited `addHistory`, `seedSmartVsFast`, `seedSmartVsFlakyFast`).
+- `18fc4554`: `custom-endpoint-identity.test.ts` (awaited `rowOn`, `logRequests`, `setCooldown` and wired `stubPublicDns()`).
 
-## 3. Targeted Security, Crypto, Docker & Migration Tests (Verified Passing)
-- `url-guard.test.ts`: **24/24 passed**
-- `crypto.test.ts` (including `probeStoredSecrets`): **10/10 passed**
-- `docker-local.test.ts`: **17/17 passed**
-- `setup-code-log.test.ts`: **5/5 passed**
-- `auth-setup-code.test.ts`: **10/10 passed**
-- `registry-drift.test.ts`: **2/2 passed**
-- `roundtrip.test.ts` (`npm run test:migrations` on PG16): **3/3 passed**
-- `embeddings.test.ts` + `media.test.ts` (with `stubPublicDns()`): **97/97 passed** (38 + 59)
+## 3. Targeted Suites (Previously Verified Passing)
+- `url-guard.test.ts`: **24/24**
+- `crypto.test.ts`: **10/10**
+- `docker-local.test.ts`: **17/17**
+- `setup-code-log.test.ts`: **5/5**
+- `auth-setup-code.test.ts`: **10/10**
+- `registry-drift.test.ts`: **2/2**
+- `roundtrip.test.ts` (`npm run test:migrations` on PG16): **3/3**
+- `embeddings.test.ts` + `media.test.ts`: **97/97**
+- `npm run lint`: **PASS**; `npm run build`: **PASS**
 
-## 4. Full Test Suite Results (PG16)
-- `npm test` (`task-34`, 354 files): **310 passed | 44 failed** test files; **4,241 passed | 123 failed** tests; **22 unhandled errors**; exit code 1.
-- Unhandled errors breakdown: 14 `Cannot use a pool after calling end on the pool`, 6 `rate_limit_usage.key_id` not-null violations, 1 `pg_type_typname_nsp_index` duplicate key, 1 `#1926` DNS guard block.
+## 4. Full Test Suite (PG16)
+- Baseline `task-34`: 310 passed | 44 failed files; 4,241 passed | 123 failed tests; 22 unhandled errors (exit 1).
+- Post-fix full run `task-310`: currently running against PostgreSQL 16.
 
-## 5. Lint, Build & Security Audit
-- `npm run lint`: **PASS** (`server` + `cli`)
-- `npm run build`: **PASS** (`server` + `cli` + `client`)
-- `npm audit`: **35 vulnerabilities** (19 moderate, 12 high, 4 critical), down from 41 in baseline `6ce0de17`.
+## 5. Security Audit Disposition (`npm audit`: 35 total — 19 moderate, 12 high, 4 critical)
+- **4 Critical (All Dev/Test-Only — Not in Production Server Runtime):**
+  - `concurrently` (`^9.1.2`, direct dev) & `shell-quote` (transitive): `quote()` command injection; `fixAvailable: true`.
+  - `vitest` (`^3.1.3`, direct dev/test) & `tinypool` (transitive): `@vitest/mocker` / worker option prototype pollution; `fixAvailable: vitest@5.1.2` (semver major, deferred to avoid breaking Vitest 3 test suite).
+- **Production/Client High Findings:** `body-parser`, `@modelcontextprotocol/sdk`, `react-router`, `zod` (`^3.24.4` -> `4.6.7` is semver major, deferred to avoid breaking Zod 3 schemas).
 
-## 6. Application Parity Status
-- Integrated/Adapted: 14 PostgreSQL-native migrations (`9120638d`), `#1926` (`3653e2e1`), `CVE-2026-84375`/`CVE-2026-90711`/`#2357` deps (`dc49a830`), `probeStoredSecrets` (`88b36de6`), `#2295` (`51bfa610`).
-- Pending: OIDC service, Cloudflare Neurons metering, Munito (`#2354`), VoidAI/MegaNova (`#2345`), HF Spaces/Apify/AI Horde (`#2333`), STT.ai/Puter (`#2321`), Wrapped (`#2353`).
-
-## 7. Final Recommendation: **NO-GO**
-- Targeted security, crypto, migration, lint, and build gates pass, but the full 354-file `npm test` suite has 44 failing files (123 failing tests, 22 unhandled errors) and application-layer parity is incomplete.
+## 6. Final Recommendation: **NO-GO**
+Held at **NO-GO** until `task-310` completes and any remaining full-suite failures and application-layer parity items are resolved. Do not push to `main` or deploy.
