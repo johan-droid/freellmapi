@@ -72,17 +72,17 @@ describe('fusion panel chain under decision routing (#1354)', () => {
     await setRoutingStrategy('balanced');
   });
 
-  const firstModelId = (strategy: 'smartest' | 'fastest' | undefined) => {
-    const chain = inRequest(strategy, async () => await getOrderedFusionChain(1000));
+  const firstModelId = async (strategy: 'smartest' | 'fastest' | undefined) => {
+    const chain = await inRequest(strategy, async () => await getOrderedFusionChain(1000));
     return chain[0]?.modelId;
   };
 
-  it('orders the panel chain by the preset picked for the request, not the raw setting', () => {
+  it('orders the panel chain by the preset picked for the request, not the raw setting', async () => {
     // A 'smartest' request puts the big model first; a 'fastest' one the small
     // model. If the panel read the raw 'decision' setting both calls would fall
     // back to Balanced and the two orders would be identical.
-    expect(firstModelId('smartest')).toBe('big-slow');
-    expect(firstModelId('fastest')).toBe('small-fast');
+    expect(await firstModelId('smartest')).toBe('big-slow');
+    expect(await firstModelId('fastest')).toBe('small-fast');
   });
 
   it('outside any request scope, decision scores as Balanced (the documented fallback)', async () => {
