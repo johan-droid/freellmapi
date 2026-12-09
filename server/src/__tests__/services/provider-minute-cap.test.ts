@@ -41,8 +41,8 @@ describe('provider-wide per-minute request cap', () => {
   it('applies the APINex 5 RPM cap across different free models, per key', async () => {
     const now = Date.now();
     expect(getProviderMinuteRequestCap('apinex')).toBe(5);
-    seedRequests('apinex', 'free/deepseek-v4.1-flash', keyId, 3, now - 20_000);
-    seedRequests('apinex', 'free/gpt-6-luna', keyId, 2, now - 10_000);
+    await seedRequests('apinex', 'free/deepseek-v4.1-flash', keyId, 3, now - 20_000);
+    await seedRequests('apinex', 'free/gpt-6-luna', keyId, 2, now - 10_000);
     expect(await providerMinuteRequestCount('apinex', keyId, now)).toBe(5);
     expect(await canUseProviderMinute('apinex', keyId, now)).toBe(false);
     expect(await canUseProviderMinute('apinex', keyId + 1, now)).toBe(true);
@@ -59,9 +59,9 @@ describe('provider-wide per-minute request cap', () => {
   it('sums usage across every model on the same account+key', async () => {
     const now = Date.now();
     // The whole point: three different models, one shared budget.
-    seedRequests('nvidia', 'glm-4.7', keyId, 10, now - 5_000);
-    seedRequests('nvidia', 'minimax-m3', keyId, 10, now - 4_000);
-    seedRequests('nvidia', 'deepseek-v4', keyId, 10, now - 3_000);
+    await seedRequests('nvidia', 'glm-4.7', keyId, 10, now - 5_000);
+    await seedRequests('nvidia', 'minimax-m3', keyId, 10, now - 4_000);
+    await seedRequests('nvidia', 'deepseek-v4', keyId, 10, now - 3_000);
 
     expect(await providerMinuteRequestCount('nvidia', keyId, now)).toBe(30);
   });
@@ -69,7 +69,7 @@ describe('provider-wide per-minute request cap', () => {
   it('blocks once the shared budget is spent, even for an untouched model', async () => {
     process.env.PROVIDER_MINUTE_REQUEST_CAP_NVIDIA = '40';
     const now = Date.now();
-    seedRequests('nvidia', 'glm-4.7', keyId, 40, now - 10_000);
+    await seedRequests('nvidia', 'glm-4.7', keyId, 40, now - 10_000);
 
     // deepseek-v4 has made zero requests of its own and may well have a NULL
     // rpm_limit, but the account budget is gone.
@@ -79,7 +79,7 @@ describe('provider-wide per-minute request cap', () => {
   it('allows again once the minute window rolls past', async () => {
     process.env.PROVIDER_MINUTE_REQUEST_CAP_NVIDIA = '40';
     const now = Date.now();
-    seedRequests('nvidia', 'glm-4.7', keyId, 40, now - 61_000);
+    await seedRequests('nvidia', 'glm-4.7', keyId, 40, now - 61_000);
 
     expect(await providerMinuteRequestCount('nvidia', keyId, now)).toBe(0);
     expect(await canUseProviderMinute('nvidia', keyId, now)).toBe(true);
@@ -87,7 +87,7 @@ describe('provider-wide per-minute request cap', () => {
 
   it('does not gate a provider with no configured cap', async () => {
     const now = Date.now();
-    seedRequests('groq', 'llama-3.3-70b', keyId, 500, now - 1_000);
+    await seedRequests('groq', 'llama-3.3-70b', keyId, 500, now - 1_000);
     expect(await canUseProviderMinute('groq', keyId, now)).toBe(true);
   });
 
@@ -95,7 +95,7 @@ describe('provider-wide per-minute request cap', () => {
     process.env.PROVIDER_MINUTE_REQUEST_CAP_NVIDIA = '40';
     const now = Date.now();
     const other = keyId + 1;
-    seedRequests('nvidia', 'glm-4.7', keyId, 40, now - 5_000);
+    await seedRequests('nvidia', 'glm-4.7', keyId, 40, now - 5_000);
 
     expect(await canUseProviderMinute('nvidia', keyId, now)).toBe(false);
     expect(await canUseProviderMinute('nvidia', other, now)).toBe(true);

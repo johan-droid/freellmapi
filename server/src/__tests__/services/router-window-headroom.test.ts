@@ -52,7 +52,7 @@ describe('rate-window headroom guardrail (#899)', () => {
     invalidateWindowUsage();
   });
 
-  async function keyId(): number {
+  async function keyId(): Promise<number> {
     return ((await getDb().get("SELECT id FROM api_keys WHERE platform = 'groq'")) as { id: number }).id;
   }
 
@@ -60,9 +60,10 @@ describe('rate-window headroom guardrail (#899)', () => {
   async function recordRequests(modelId: string, n: number, ageMs = 0) {
     const db = getDb();
     const at = Date.now() - ageMs;
+    const id = await keyId();
     for (let i = 0; i < n; i++) (await db.run(`
       INSERT INTO rate_limit_usage (platform, model_id, key_id, kind, tokens, created_at_ms)
-      VALUES ('groq', ?, ?, 'request', 0, ?) RETURNING id`, [modelId, keyId(), at]));
+      VALUES ('groq', ?, ?, 'request', 0, ?) RETURNING id`, [modelId, id, at]));
     invalidateWindowUsage();
   }
 
@@ -88,12 +89,12 @@ describe('rate-window headroom guardrail (#899)', () => {
   });
 
   it('still has no opinion at low utilization, below the ramp', async () => {
-    recordRequests(busy.modelId, 50); // 50% of RPD — 50% left, ramp starts at 20%
+    await recordRequests(busy.modelId, 50); // 50% of RPD — 50% left, ramp starts at 20%
     expect(await headroomOf(busy.id)).toBe(1);
   });
 
   it('demotes a model at 95% of its RPD below an idle peer', async () => {
-    recordRequests(busy.modelId, 95);
+    await recordRequests(busy.modelId, 95);
     const busyHeadroom = await headroomOf(busy.id);
     expect(busyHeadroom).toBeLessThan(1);
     // 5% remaining, ramp 20%, floor 0.1 → 0.1 + 0.9·(0.05/0.2) = 0.325
@@ -107,7 +108,7 @@ describe('rate-window headroom guardrail (#899)', () => {
   });
 
   it('recovers on its own once the day window rolls past the usage', async () => {
-    recordRequests(busy.modelId, 95);
+    await recordRequests(busy.modelId, 95);
     expect(await headroomOf(busy.id)).toBeLessThan(1);
 
     // Age the same rows out of the sliding day. Nothing resets a counter — the
@@ -120,7 +121,7 @@ describe('rate-window headroom guardrail (#899)', () => {
   });
 
   it('honours the tunable thresholds from the settings API', async () => {
-    recordRequests(busy.modelId, 60); // 40% left — outside the 20% default ramp
+    await recordRequests(busy.modelId, 60); // 40% left — outside the 20% default ramp
     expect(await headroomOf(busy.id)).toBe(1);
 
     // Operator asks to start protecting at 50% remaining with a 0.3 floor.
@@ -134,7 +135,7 @@ describe('rate-window headroom guardrail (#899)', () => {
   it('takes the busiest window across rpd and tpd', async () => {
     const db = getDb();
     (await db.run("UPDATE models SET tpd_limit = 1000 WHERE id = ?", [busy.id]));
-    recordRequests(busy.modelId, 10); // only 10% of RPD
+    await recordRequests(busy.modelId, 10); // only 10% of RPD
     (await db.run(`
       INSERT INTO rate_limit_usage (platform, model_id, key_id, kind, tokens, created_at_ms)
       VALUES ('groq', ?, ?, 'tokens', 900, ?) RETURNING id`, [busy.modelId, await keyId(), Date.now()]));
@@ -167,7 +168,7 @@ describe('rate-window headroom guardrail (#899)', () => {
 
   it('has no opinion for a model that declares no window limits', async () => {
     (await getDb().run("UPDATE models SET rpd_limit = NULL WHERE id = ?", [busy.id]));
-    recordRequests(busy.modelId, 500);
+    await recordRequests(busy.modelId, 500);
     expect(await modelWindowUsedFraction(
       { platform: 'groq', modelId: busy.modelId, keyId: null },
       { rpm: null, rpd: null, tpm: null, tpd: null },
