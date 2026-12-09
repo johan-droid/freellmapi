@@ -366,7 +366,7 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
       await registerBothRelays(app);
       const groups = await getModelGroups();
       const ids = resolveRequestedIdToMembers(SHARED_MODEL, groups);
-      expect(ids?.sort()).toEqual([rowOn(RELAY_A).id, rowOn(RELAY_B).id].sort());
+      expect(ids?.sort()).toEqual([(await rowOn(RELAY_A)).id, (await rowOn(RELAY_B)).id].sort());
     });
 
     it('advertises exactly one catalog entry for a duplicated model id', async () => {
@@ -383,7 +383,7 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
         baseUrl: RELAY_A, model: 'solo-model', apiKey: 'key-a', label: 'Relay A',
       });
       const groups = await getModelGroups();
-      const soloId = await rowsFor('solo-model')[0]!.id;
+      const soloId = (await rowsFor('solo-model'))[0]!.id;
 
       // Bare id and the plain platform:model_id form both still resolve.
       expect(resolveRequestedIdToMembers('solo-model', groups)).toEqual([soloId]);
