@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { stubPublicDns } from '../helpers/dns.js';
 import type { Express } from 'express';
 import { createApp } from '../../app.js';
 import { getDb } from '../../db/index.js';
@@ -81,6 +82,7 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
   let app: Express;
 
   beforeEach(async () => {
+    stubPublicDns();
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
     await initTestDb();
     (await getDb().run("DELETE FROM settings WHERE key = 'active_profile_id'"));
@@ -120,8 +122,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('disables one endpoint\'s copy without touching the other', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
       expect((await patch(app, `/api/models/${a.id}`, { enabled: false })).status).toBe(200);
 
@@ -137,7 +139,7 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('deleting one endpoint\'s copy leaves the other registered', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
+      const a = await rowOn(RELAY_A);
 
       expect((await request(app, 'DELETE', `/api/models/custom/${a.id}`)).status).toBe(200);
 
@@ -150,11 +152,11 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
   describe('independent stats and cooldowns', () => {
     it('does not let one relay\'s failures drag down the other\'s score', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
-      logRequests(SHARED_MODEL, a.key_id!, 'error', 40);
-      logRequests(SHARED_MODEL, b.key_id!, 'success', 40);
+      await logRequests(SHARED_MODEL, a.key_id!, 'error', 40);
+      await logRequests(SHARED_MODEL, b.key_id!, 'success', 40);
       await refreshStatsCache(getDb(), true);
 
       const scores = (await getRoutingScores()).scores;
@@ -168,12 +170,12 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('writes an observed speed rank per endpoint rather than one shared number', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
       // Relay A answers slowly, relay B quickly — same model id, same tokens.
-      logRequests(SHARED_MODEL, a.key_id!, 'success', 40, 20_000);
-      logRequests(SHARED_MODEL, b.key_id!, 'success', 40, 200);
+      await logRequests(SHARED_MODEL, a.key_id!, 'success', 40, 20_000);
+      await logRequests(SHARED_MODEL, b.key_id!, 'success', 40, 200);
       await refreshStatsCache(getDb(), true);
       await writeObservedSpeedRanks(getDb());
 
@@ -184,10 +186,10 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('keeps cooldowns per endpoint', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
-      setCooldown('custom', SHARED_MODEL, a.key_id!, 60_000);
+      await setCooldown('custom', SHARED_MODEL, a.key_id!, 60_000);
 
       expect(await isOnCooldown('custom', SHARED_MODEL, a.key_id!)).toBe(true);
       expect(await isOnCooldown('custom', SHARED_MODEL, b.key_id!)).toBe(false);
@@ -203,8 +205,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('counts an end-of-life signal against one endpoint only', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
       const eol = Object.assign(new Error('HTTP 404: model no longer available'), { status: 404 });
 
       // The route each relay hands to the failure path carries ITS endpoint, so
@@ -233,8 +235,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('records the concrete model row selected for each relay (#1187)', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
       expect(a.id).not.toBe(b.id);
 
       // Same platform + model id on both relays: only the key tells them apart.
@@ -259,8 +261,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
   describe('naming', () => {
     it('routes an endpoint-qualified id to that endpoint\'s row', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
       const groups = await getModelGroups();
 
       expect(resolveRequestedIdToMembers(`custom:${SHARED_MODEL}#${endpointHandle(RELAY_A)}`, groups))
@@ -282,8 +284,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
       await post(app, '/api/keys/custom', {
         baseUrl: RELAY_A, models: [{ model: SHARED_MODEL, displayName: 'DeepSeek via A' }],
       });
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
       const groups = await getModelGroups();
       // Precondition: the rename really did split them across groups.
@@ -304,10 +306,10 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
       await post(app, '/api/keys/custom', {
         baseUrl: RELAY_A, models: [{ model: SHARED_MODEL, displayName: 'DeepSeek via A' }],
       });
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
-      setCooldown('custom', SHARED_MODEL, b.key_id!, 60_000);
+      await setCooldown('custom', SHARED_MODEL, b.key_id!, 60_000);
       try {
         const ids = resolveRequestedIdToMembers(SHARED_MODEL, await getModelGroups())!;
         const route = await routeRequest(1000, undefined, undefined, false, false, undefined,
@@ -321,8 +323,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
 
     it('splits only the named relay when a split override uses its qualified id', async () => {
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
       const qualifiedA = qualifiedModelMemberId('custom', SHARED_MODEL, RELAY_A)!;
 
       await setUnifyOverrides({ merges: [], splits: [{ member: qualifiedA }] });
@@ -342,8 +344,8 @@ describe('per-endpoint identity for custom relay models (#651)', () => {
       // Upgrading must not orphan an existing override: the stored key is the
       // unqualified member id, and nothing rewrites it on read.
       await registerBothRelays(app);
-      const a = rowOn(RELAY_A);
-      const b = rowOn(RELAY_B);
+      const a = await rowOn(RELAY_A);
+      const b = await rowOn(RELAY_B);
 
       await setUnifyOverrides({ merges: [], splits: [{ member: `custom:${SHARED_MODEL}` }] });
 
