@@ -145,10 +145,10 @@ describe('key-budget: monthly caps (#1158)', () => {
 
   it('backfills the ledger once and does not double count when up is rerun', async () => {
     await insertKey();
-    ledgerMigration.down(getDb());
+    await ledgerMigration.down(getDb());
     await recordSuccess(inThisMonth());
-    ledgerMigration.up(getDb());
-    ledgerMigration.up(getDb());
+    await ledgerMigration.up(getDb());
+    await ledgerMigration.up(getDb());
     expect(await getMonthlyUsage(keyId)).toEqual({ requests: 1, tokens: 150 });
     await recordSuccess(inThisMonth());
     expect(await getMonthlyUsage(keyId)).toEqual({ requests: 2, tokens: 300 });

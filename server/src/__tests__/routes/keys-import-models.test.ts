@@ -1,10 +1,10 @@
-import dns from 'node:dns';
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { Express } from 'express';
 import { createApp } from '../../app.js';
 import { getDb } from '../../db/index.js';
 import { mintDashboardToken } from '../helpers/auth.js';
 import { initTestDb } from '../helpers/test-db.js';
+import { stubPublicDns } from '../helpers/dns.js';
 
 // #382, remaining gap: an imported custom endpoint can carry the models it
 // serves. Chat ids go through the same registration POST /custom runs;
@@ -72,11 +72,9 @@ describe('POST /api/keys/import-selected — model lists (#382)', () => {
 
   beforeEach(async () => {
     // proxyFetch runs the SSRF guard for 'custom' endpoints, which does a real
-    // DNS lookup of the fake relay.example.com host. CI resolvers can take
-    // seconds on that NXDOMAIN — past the 5s test timeout — and the abandoned
-    // handler then leaks a fetch call into the next test's mock. Fail the
-    // lookup immediately; the guard treats an unresolvable host as allowed.
-    vi.spyOn(dns.promises, 'lookup').mockRejectedValue(new Error('dns disabled in tests'));
+    // DNS lookup of the fake relay.example.com host. Answer with a public
+    // TEST-NET-3 address so the fail-closed #1926 URL guard allows it cleanly.
+    stubPublicDns();
     const db = getDb();
     (await db.run("DELETE FROM fallback_config WHERE model_db_id IN (SELECT id FROM models WHERE platform = 'custom')"));
     (await db.run("DELETE FROM models WHERE platform = 'custom'"));
@@ -134,7 +132,7 @@ describe('POST /api/keys/import-selected — model lists (#382)', () => {
     expect(body.modelsRegistered).toBe(2);
     expect(body.errors).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(await customModels().map(m => m.model_id)).toEqual(['chat-1']);
+    expect((await customModels()).map(m => m.model_id)).toEqual(['chat-1']);
     expect(await customEmbeddings()).toEqual([
       expect.objectContaining({ model_id: 'text-embedding-qwen', family: 'text-embedding-qwen', dimensions: 768 }),
     ]);
@@ -160,7 +158,7 @@ describe('POST /api/keys/import-selected — model lists (#382)', () => {
     expect(body.errors).toHaveLength(1);
     expect(body.errors[0].key).toContain('text-embedding-qwen');
     expect(await customEmbeddings()).toEqual([]);
-    expect(await customModels().map(m => m.model_id)).toEqual(['chat-1']);
+    expect((await customModels()).map(m => m.model_id)).toEqual(['chat-1']);
   });
 
   it('is idempotent on re-import and reuses stored embedding dimensions', async () => {
