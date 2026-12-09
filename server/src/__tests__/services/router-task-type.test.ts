@@ -85,8 +85,8 @@ const TASK_RUNS = 400;
 async function seedSmartVsFast() {
   await addModel({ platform: 'google', modelId: 'smart', name: 'Smart', intelligenceRank: 1, speedRank: 9, sizeLabel: 'Large', budget: '~50M', priority: 1 });
   await addModel({ platform: 'groq', modelId: 'fast', name: 'Fast', intelligenceRank: 2, speedRank: 1, sizeLabel: 'Large', budget: '~50M', priority: 2 });
-  addHistory('google', 'smart', { successes: 100, failures: 0, outTokens: 1, latencyMs: 60000, ttfbMs: 4999 });
-  addHistory('groq', 'fast', { successes: 100, failures: 0, outTokens: 10000, latencyMs: 100, ttfbMs: 10 });
+  await addHistory('google', 'smart', { successes: 100, failures: 0, outTokens: 1, latencyMs: 60000, ttfbMs: 4999 });
+  await addHistory('groq', 'fast', { successes: 100, failures: 0, outTokens: 10000, latencyMs: 100, ttfbMs: 10 });
 }
 
 describe('task-type-aware routing', () => {
@@ -107,7 +107,7 @@ describe('task-type-aware routing', () => {
   });
 
   it('is off by default: no task argument splits the two axes evenly', async () => {
-    seedSmartVsFast();
+    await seedSmartVsFast();
     await setRoutingStrategy('balanced');
     await refreshStatsCache(getDb(), true);
     const counts = await pickCounts(TASK_RUNS);
@@ -117,7 +117,7 @@ describe('task-type-aware routing', () => {
   });
 
   it('code tasks bias toward the smarter (slower) model', async () => {
-    seedSmartVsFast();
+    await seedSmartVsFast();
     await setRoutingStrategy('balanced');
     await refreshStatsCache(getDb(), true);
     const counts = await pickCounts(TASK_RUNS, 'code');
@@ -125,7 +125,7 @@ describe('task-type-aware routing', () => {
   });
 
   it('chat tasks bias toward the faster (weaker) model', async () => {
-    seedSmartVsFast();
+    await seedSmartVsFast();
     await setRoutingStrategy('balanced');
     await refreshStatsCache(getDb(), true);
     const counts = await pickCounts(TASK_RUNS, 'chat');
@@ -141,12 +141,12 @@ describe('task-type-aware routing', () => {
   async function seedSmartVsFlakyFast() {
     await addModel({ platform: 'google', modelId: 'smart', name: 'Smart', intelligenceRank: 1, speedRank: 9, sizeLabel: 'Large', budget: '~50M', priority: 1 });
     await addModel({ platform: 'groq', modelId: 'fast', name: 'Fast', intelligenceRank: 2, speedRank: 1, sizeLabel: 'Large', budget: '~50M', priority: 2 });
-    addHistory('google', 'smart', { successes: 100, failures: 0, outTokens: 1, latencyMs: 60000, ttfbMs: 4999 });
-    addHistory('groq', 'fast', { successes: 50, failures: 50, outTokens: 10000, latencyMs: 100, ttfbMs: 10 });
+    await addHistory('google', 'smart', { successes: 100, failures: 0, outTokens: 1, latencyMs: 60000, ttfbMs: 4999 });
+    await addHistory('groq', 'fast', { successes: 50, failures: 50, outTokens: 10000, latencyMs: 100, ttfbMs: 10 });
   }
 
   it('leaves the fastest preset alone on a code task', async () => {
-    seedSmartVsFlakyFast();
+    await seedSmartVsFlakyFast();
     await setRoutingStrategy('fastest');
     await refreshStatsCache(getDb(), true);
     const counts = await pickCounts(TASK_RUNS, 'code');
